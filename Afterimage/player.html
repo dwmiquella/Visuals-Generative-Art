@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Afterimage · Red spider lily</title>
+<style>
+body{margin:0;background:#030204;color:#eab8b9;display:grid;place-items:center;height:100dvh;overflow:hidden}
+canvas{height:min(100dvh,177.77vw);max-width:100vw}
+nav{transition:opacity .3s;opacity:.42;position:fixed;bottom:3%;display:flex;gap:12px;align-items:center}
+nav:hover,nav:focus-within{opacity:1}
+button{background:#10090bd9;border:1px solid #66363e;border-radius:22px;color:inherit;
+font:14px monospace;min-width:64px;padding:9px 14px;cursor:pointer}
+button:hover{border-color:#ffa5aa}
+</style>
+<canvas width="810" height="1440" aria-label="Orbiting letters flow into the petals of a red spider lily."></canvas>
+<nav><button id="play">Pause</button><button id="speed" aria-label="Toggle orbit speed">1×</button>
+<button id="reset">Replay</button></nav>
+<script>
+const {lines,cycle,fps,source}=/*DATA*/;
+const canvas=document.querySelector('canvas'), g=canvas.getContext('2d');
+const play=document.querySelector('#play'), rate=document.querySelector('#speed');
+const N=cycle.length, sin=Math.sin,cos=Math.cos;
+const clamp=x=>Math.max(0,Math.min(1,x));
+function ease(t){t=clamp(t);return t*t*(3-2*t)}
+let elapsed=0,phase=0,speed=1,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let last=performance.now(),seed=193;
+function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+const noise=()=>rand()+rand()+rand()-1.5;
+const image=g.createImageData(810,1440), pixels=image.data;
+const clear=new Uint32Array(pixels.buffer);
+const glow=document.createElement('canvas');
+glow.width=203; glow.height=360;
+const blur=glow.getContext('2d');
+function dust(x,y,light,green,blue){
+  x=Math.floor(x);y=Math.floor(y);
+  if(x<0||x>=810||y<0||y>=1440)return;
+  const k=(y*810+x)*4;
+  pixels[k]+=light;pixels[k+1]+=light*green;pixels[k+2]+=light*blue;
+}
+// Sample each glyph once. Its points move independently along a cylinder.
+const phrases=['where the leaves remember','a season apart','still here','after the rain',
+ 'your shadow opens','one breath of red','before the first leaf','until we meet',
+ 'a trace of spring','linger a little','under the same sky','in another autumn'];
+const mask=document.createElement('canvas');
+mask.width=450;mask.height=52;
+const ink=mask.getContext('2d',{willReadFrequently:true});
+const glyphs=phrases.map(word=>{
+  ink.clearRect(0,0,450,52);
+  ink.font='34px Georgia,serif'; ink.textAlign='center';ink.fillText(word,225,36);
+  const alpha=ink.getImageData(0,0,450,52).data,points=[];
+  for(let i=0;i<alpha.length;i+=4)if(alpha[i+3]>rand()*255)
+    points.push(i/4%450-225,Math.floor(i/1800)-26,rand(),noise());
+  return new Float32Array(points);
+});
+seed=8743; // Keep flower geometry independent of system font rasterization.
+const bands=Array.from({length:64},(_,i)=>({
+  glyph:glyphs[i%glyphs.length],angle:rand()*N|0,height:noise()*350,
+  radius:260+rand()*210,delay:rand(),leaf:i%8===0
+}));
+// Fixed surface coordinates keep the same grains attached during unfurling.
+const surfaces=lines.map(([kind,p],index)=>{
+  const petal=kind==='petal', stem=kind==='stem', stride=petal?6:3;
+  const count=petal?2600:stem?450:660;
+  const points=new Float32Array(count*5);
+  for(let i=0;i<count;i++){
+    const anther=!stem&&!petal&&i<60;
+    const h=anther ? .99999:rand(), v=rand()*2-1;
+    const w=Math.sin(v*1.57), width=anther?6:petal?1.65:1.25;
+    points.set([h,w,noise()*width,noise()*width,rand()],5*i);
+  }
+  return {petal,stem,p,stride,points,delay:rand()*.72+(index%13)*.035,seed:rand()*6.28};
+});
+const stalk=Array.from({length:17000},()=>[rand(),noise(),rand()]);
+// Each band owns a contiguous patch of a petal. Keep the assignment for the entire loop.
+const duration=16.416507;
+// Interleave the petals so the first arrivals fill all sides of the bud.
+function arrival(i){
+  const rank=(i*23%bands.length)/(bands.length-1);
+  return {start:.34+2.66*rank**1.35,flight:.55+.35*rank};
+}
+function snap(q){
+  q=clamp(q);
+  return q<.8 ? 1.06*(q/.8)**3 : 1.06-.06*ease((q-.8)/.2);
+}
+// A quadratic curve through an inward, 35-degree rotated control point.
+function sweep(sx,sy,tx,ty,u){
+  const v=1-u,b=2*u*v;
+  return [v*v*sx+b*(.4915*sx-.3441*sy)+u*u*tx,
+          v*v*sy+b*(.3441*sx+.4915*sy)+u*u*ty];
+}
+const petals=surfaces.filter(s=>s.petal);
+for(const [i,band] of bands.entries()){
+  Object.assign(band,arrival(i));
+  const petal=petals[i%petals.length];
+  const n=petal.points.length/5;
+  const half=i<bands.length-petals.length||i>=petals.length;
+  band.offset=i>=petals.length?n/2:0;
+  band.count=half?n/2:n;
+  band.petal=petal;
+  petal.target??=new Float32Array(n*3);
+}
+// A second orbit of teal lettering takes a subset of the deposited grains
+// outward. They land on smaller blooms around the central flower.
+function satellites(t){
+  // Depth, tilt and size vary, but all parts use the same local axes.
+  return [[-219,88,.82,-.24],[211,64,.87,.19],[-338,238,.60,-.12],[328,212,.64,.23]]
+    .map(([x,y,size,tilt],id)=>{
+      const angle=tilt+.045*sin(t*2+id);
+      return {x:x+12*sin(t+id),y:y+9*cos(t+id),a:size*cos(angle),b:size*sin(angle)};
+    });
+}
+function lettering(t,frame,cx,cy,field){
+  const gather=ease((t-.7)/2.4)*(1-ease((t-14.4)/2)), sphere=ease((t-7.45)/2.15);
+  for(let i=0;i<bands.length;i++){
+    const band=bands[i],p=band.glyph,target=band.petal.target;
+    const a=(frame+band.angle+Math.floor(225*gather))%N;
+    const [u,z]=cycle[a], scale=.8+.38*z;
+    const radius=band.radius*(1-.25*gather);
+    const y=band.height*(1-.47*gather)+z*(145-96*gather)-90;
+    const pulse=1-ease(Math.abs(t-2.3)/.39);
+    const latitude=(i%16-7.5)*.168;
+    const longitude=frame*Math.PI*2/N+Math.floor(i/16)*Math.PI/2+.32*(i%16);
+    const ring=490*cos(latitude);
+    const release=ease((t-7.4-band.delay*.75)/1.26);
+    const land=ease((t-10.22-band.delay*.85)/1.5);
+    const rewind=ease((t-14.44-.57*band.delay)/1.4);
+    for(let j=0;j<band.count;j++){
+      const index=j+band.offset,k=4*Math.floor(j*p.length/(4*band.count));
+      const tx=target[index*3],ty=target[index*3+1],energy=target[index*3+2];
+      const h=band.petal.points[5*index], grain=band.petal.points[5*index+4];
+      let x=tx,y0=ty,light=energy,green=.19+.19*grain,blue=.26+.18*grain;
+      if(release>0&&grain<.55){
+        const f=field[index%field.length];
+        const angle=longitude+p[k]*1.45/ring;
+        const depth=cos(angle),r=ring+p[k+3]*3;
+        const sx=r*sin(angle),sy=475*sin(latitude)+p[k+1]*1.4+390*(1-sphere);
+        const middle=release*(1-land),end=release*land;
+        x=tx*(1-release)+sx*middle+(f.x+tx*f.a-ty*f.b)*end;
+        y0=ty*(1-release)+sy*middle+(f.y+ty*f.a+tx*f.b)*end;
+        light=energy*(1-release)+middle*(34+20*depth)+end*energy*1.25;
+        green+=middle*1.48;blue+=middle*1.25;
+      }
+      if(t<4.65||rewind>0){
+        // Peel from one end of each phrase, following a curved path to the moving petal.
+        const peel=.19*(p[k]/450+.5)+.07*h+.035*grain;
+        const q=(t-band.start-peel)/band.flight;
+        const travel=rewind>0?1-rewind:snap(q);
+        const flow=clamp(travel);
+        const free=1-flow,arc=4*flow*free;
+        const age=Math.floor(p[k+2]**7*12+.5);
+        const [x0,z0]=cycle[(a+N-age*speed)%N];
+        const scatter=.45+age*.46+gather*1.25;
+        const sx=radius*x0+p[k]*scale*(.38+.62*Math.abs(z0))+p[k+3]*scatter;
+        const sy=y+p[k+1]*scale+(z0-z)*62-u*p[k]*.11+p[k+3]*scatter*sin(k+t*6*Math.PI/duration);
+        if(rewind>0){
+          x=free*sx+flow*x-arc*(.26*sy+40*z);
+          y0=free*sy+flow*y0+arc*(.24*sx-42+12*p[k+3]);
+        }else if(q<=0){
+          x=sx;y0=sy;
+        }else if(q<1){
+          // Short exposures follow the same curve as the leading grain.
+          if(q>.28&&q<.91){
+            for(let n=1;n<=3;n++){
+              const [px,py]=sweep(sx,sy,tx,ty,snap(q-.037*n));
+              dust(cx+px,cy+py,(4-n)*9*(.68+.32*z),.32,.45);
+            }
+          }
+          [x,y0]=sweep(sx,sy,tx,ty,travel);
+        }
+        const intensity=(.55+.42*z)*(age?90:136)*(band.leaf ? .43:1);
+        light=free*intensity+flow*light*(1+1.25*pulse)+arc*58;
+        green+=free*((band.leaf?2.55:.57)-green);
+        blue+=free*((band.leaf?2.22:.73)-blue);
+      }
+      dust(cx+x+rewind*(490-cx),cy+y0+rewind*(1150-cy),light,green,blue);
+    }
+  }
+}
+// The scrolling excerpt is taken from the generator at build time.
+function stream(t){
+  const opacity=ease((t-.65)/.55)*(1-ease((t-10.5)/1.45));
+  if(!opacity)return;
+  const scroll=t*23, top=Math.floor(scroll);
+  g.save();
+  g.font='13px Consolas, monospace';
+  g.globalCompositeOperation='lighter';
+  for(let row=0;row<12;row++){
+    const line=source[(top+row)%(source.length+1)]||'';
+    const y=row-scroll+top;
+    g.globalAlpha=opacity*Math.max(0,1-Math.abs(y-5)/5.5)*.62;
+    g.fillStyle=/^\s*(def|for|if|else|return)\b/.test(line)?'#ff909c':'#d3c5be';
+    g.fillText(line,68,932+y*16,655);
+  }
+  g.restore();
+}
+function bloomProgress(t,petal,stem,delay){
+  // The latest stamen must finish by 4.69 s, including the tip lag.
+  return (t-3.13-(stem?0:delay*.29)-(petal||stem?0:.12))/.83;
+}
+function draw(){
+  const t=elapsed%duration,frame=Math.floor(phase)%N;
+  const rise=ease(t/3.1),fade=1-ease((t-14.7)/1.65);
+  const pull=ease((t-7.8)/4.5),zoom=1-.65*pull;
+  const cx=405+85*(1-rise)+10*sin(t*.61),cy=660+490*(1-rise)-180*pull;
+  const turn=.44*sin(.57*t)+.2,c=cos(turn),s=sin(turn);
+  const field=satellites(t);
+  const detail=ease((t-11.32)/1.2)*(1-ease((t-14.5)/1.06));
+  clear.fill(0xff030102);
+  for(const [h,w,r] of stalk){
+    const leaf=r<.38,side=r<.19?-1:1;
+    const x=leaf?side*215*sin(2.45*h)*h+32*(1-h):40*h+12*sin(3*h);
+    const y=leaf?1020-zoom*h*(800-side*104):1020*h;
+    dust(cx+zoom*(x+w*(leaf?18*sin(Math.PI*h):16)),cy+y,fade*ease(t/.7)*(leaf?9:8),2.45,1.98);
+    if(detail&&!leaf){
+      const f=field[Math.floor(r*100)%field.length];
+      const length=zoom*3200*h, width=zoom*(x+16*w);
+      dust(cx+f.x+f.a*width-f.b*length,cy+f.y+f.b*width+f.a*length,detail*10,2.4,1.8);
+    }
+  }
+  for(const {petal,stem,p,stride,points,delay,seed,target} of surfaces){
+    const progress=bloomProgress(t,petal,stem,delay);
+    const fan=ease(progress),depth=.82+.32*(p[2]*c+p[0]*s)/80;
+    const drift=sin(t*1.85+seed);
+    for(let i=0;i<points.length;i+=5){
+      const h=points[i],w=points[i+1],grain=points[i+4];
+      const f=Math.min(h,.999999)*(stem?1:64),j=Math.floor(f)*stride,b=f%1;
+      const open=ease(progress-h*.32), closed=1-open;
+      let X=p[j]+(p[j+stride]-p[j])*b,Y=p[j+1]+(p[j+stride+1]-p[j+1])*b;
+      let Z=p[j+2]+(p[j+stride+2]-p[j+2])*b;
+      if(petal){
+        X+=w*(p[j+3]+(p[j+9]-p[j+3])*b);
+        Y+=w*(p[j+4]+(p[j+10]-p[j+4])*b);
+        Z+=w*(p[j+5]+(p[j+11]-p[j+5])*b);
+      }
+      const radial=X*c-Z*s, z=Z*c+X*s;
+      const bud=stem?-35*h:-35-h*(126+seed*9);
+      const roll=petal?sin(13*h+seed+t*1.8)*h:0;
+      const x=radial*(open*1.22+closed*(.13+.08*sin(h*3)))+open*(roll*10+drift*9*h);
+      const y=closed*bud+open*(Y*1.27+z*.47+roll*11);
+      const energy=petal?(33+112*w**8)*(.27+.73*fan):stem?16:fan*(i<300?63:34);
+      const light=energy*depth*(.34+grain*1.25)*(1-.5*pull);
+      const px=zoom*(x+points[i+2]),py=zoom*(y+points[i+3]);
+      if(petal){
+        const dst=i/5*3;
+        target[dst]=px;target[dst+1]=py;target[dst+2]=light;
+      }else{
+        dust(cx+px,cy+py,light*fade*ease(t/.7),.19+.19*grain,.26+.18*grain);
+        if(detail){
+          const f=field[(i/5)%field.length];
+          dust(cx+f.x+px*f.a-py*f.b,cy+f.y+py*f.a+px*f.b,light*detail*1.7,.27,.36);
+        }
+      }
+    }
+  }
+  lettering(t,frame,cx,cy,field);
+  g.putImageData(image,0,0);
+  blur.drawImage(canvas,0,0,203,360);
+  g.save();g.globalCompositeOperation='lighter';
+  g.filter='blur(2px)';g.globalAlpha=.85;g.drawImage(glow,0,0,810,1440);
+  g.filter='blur(19px)';g.globalAlpha=.59;g.drawImage(glow,0,0,810,1440);
+  g.restore();
+  stream(t);
+}
+function tick(now){
+  const dt=Math.max(0,(now-last)/1000);last=now;
+  if(!paused){elapsed+=dt;phase=(phase+dt*fps*speed)%N;draw()}
+  requestAnimationFrame(tick);
+}
+function toggle(){paused=!paused;play.textContent=paused?'Play':'Pause'}
+play.onclick=toggle;
+rate.onclick=()=>{speed=3-speed;rate.textContent=speed+'×';draw()};
+document.querySelector('#reset').onclick=()=>{elapsed=phase=0;if(paused)toggle();draw()};
+if(paused){elapsed=6;play.textContent='Play'}
+draw();requestAnimationFrame(tick);
+</script>
+</html>
