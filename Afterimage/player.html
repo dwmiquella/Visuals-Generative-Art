@@ -5,16 +5,25 @@
 <title>Afterimage · Red spider lily</title>
 <style>
 body{margin:0;background:#030204;color:#eab8b9;display:grid;place-items:center;height:100dvh;overflow:hidden}
-canvas{height:min(100dvh,177.77vw);max-width:100vw}
-nav{transition:opacity .3s;opacity:.42;position:fixed;bottom:3%;display:flex;gap:12px;align-items:center}
-nav:hover,nav:focus-within{opacity:1}
-button{background:#10090bd9;border:1px solid #66363e;border-radius:22px;color:inherit;
-font:14px monospace;min-width:64px;padding:9px 14px;cursor:pointer}
-button:hover{border-color:#ffa5aa}
+canvas{display:block;height:min(100dvh,177.77vw);max-width:100vw}
+button{cursor:pointer;color:inherit;font:14px monospace}
+#art{border:0;padding:0;background:none;display:grid;place-items:center;width:100%;height:100%;-webkit-tap-highlight-color:transparent}
+#art:focus-visible{outline:2px solid #ffadb6;outline-offset:-4px}
+#controls{position:fixed;inset:auto 0 max(18px,env(safe-area-inset-bottom)) 0;margin:auto;
+  background:#170d11f5;color:#ffccd0;border:1px solid #63303d;border-radius:28px;padding:5px}
+#controls:popover-open{display:flex;flex-wrap:wrap;justify-content:center;gap:2px}
+#controls button{border:0;background:none;border-radius:22px;padding:0 13px;min-width:44px;height:44px}
+#controls button:hover,#controls button:focus-visible{background:#48202b;color:white}
 </style>
-<canvas width="810" height="1440" aria-label="Orbiting letters flow into the petals of a red spider lily."></canvas>
-<nav><button id="play">Pause</button><button id="speed" aria-label="Toggle orbit speed">1×</button>
-<button id="reset">Replay</button></nav>
+<button id="art" popovertarget="controls" aria-label="Playback controls for the red spider lily animation">
+  <canvas width="810" height="1440">Orbiting letters flow into the petals of a red spider lily.</canvas>
+</button>
+<div id="controls" popover="auto" role="group" aria-label="Playback">
+  <button id="play">Pause</button>
+  <button id="speed" title="Toggle orbit speed">1×</button>
+  <button id="reset" popovertarget="controls" popovertargetaction="hide">Replay</button>
+  <button popovertarget="controls" popovertargetaction="hide" aria-label="Hide controls">✕</button>
+</div>
 <script>
 const {lines,cycle,fps,source}=/*DATA*/;
 const canvas=document.querySelector('canvas'), g=canvas.getContext('2d');
