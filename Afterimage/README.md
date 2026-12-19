@@ -1,5 +1,7 @@
 # Afterimage
 
+**[▶ Watch Afterimage live](https://dwmiquella.github.io/Visuals-Generative-Art/Afterimage/Afterimage.html)**
+
 Orbiting words break into 109,200 grains and gather into a red spider lily. As the view pulls back, green lettering wraps around the flower and scatters into four smaller lilies. The scrolling Python is drawn directly from the generator at build time.
 
 Open **Afterimage.html** in a modern browser. The 16.42-second loop runs offline without audio. Pause stops the scene, Replay starts it over, and 2× speeds up the orbit while keeping the bloom on cue. Reduced motion starts on a still flower.
