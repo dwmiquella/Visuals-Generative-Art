@@ -68,4 +68,4 @@ def render():
 
 
 if __name__ == '__main__':
-    (HERE / 'Afterimage.html').write_text(render(), encoding='utf8')
+    (HERE / 'spider-lily.html').write_text(render(), encoding='utf8')

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const read = name => fs.readFileSync(__dirname + '/' + name, 'utf8').replaceAll('\r\n','\n');
-const html = read('Afterimage.html');
+const html = read('spider-lily.html');
 assert.equal(html.replace(/const \{lines,cycle,fps,source\}=.*;/, 'const {lines,cycle,fps,source}=/*DATA*/;'),
              read('player.html'), 'Rebuild with python lily.py');
 const payload=JSON.parse(html.match(/const \{lines,cycle,fps,source\}=(.*);/)[1]);

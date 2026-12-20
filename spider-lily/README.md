@@ -1,10 +1,10 @@
-# Afterimage
+# spider-lily
 
-**[▶ Watch Afterimage live](https://dwmiquella.github.io/Visuals-Generative-Art/Afterimage/Afterimage.html)**
+**[Watch spider-lily live](https://dwmiquella.github.io/Visuals-Generative-Art/spider-lily/spider-lily.html)**
 
 Orbiting words break into 109,200 grains and gather into a red spider lily. As the view pulls back, green lettering wraps around the flower and scatters into four smaller lilies. The scrolling Python is drawn directly from the generator at build time.
 
-Open **Afterimage.html** in a modern browser. The 16.42-second loop runs offline without audio. Reduced motion starts on a still flower.
+Open **spider-lily.html** in a modern browser. The 16.42-second loop runs offline without audio. Reduced motion starts on a still flower.
 
 **Click or tap the animation** to reveal playback controls. With a keyboard, press Tab and then Enter. Pause freezes the scene, 2× speeds up the orbit while keeping the bloom on cue, and Replay starts over with the controls hidden. Tap the artwork again, select ✕ or press Escape to hide the controls.
 
@@ -17,7 +17,7 @@ python lily.py
 node check.cjs
 ```
 
-Edit `lily.py` for the flower geometry or `player.html` for timing, particle paths and controls. Rebuild after editing either file. The generated `Afterimage.html` embeds all geometry and playback code.
+Edit `lily.py` for the flower geometry or `player.html` for timing, particle paths and controls. Rebuild after editing either file. The generated `spider-lily.html` embeds all geometry and playback code.
 
 ## Motion cues
 
