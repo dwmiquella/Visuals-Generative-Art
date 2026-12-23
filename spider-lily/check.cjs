@@ -13,13 +13,37 @@ const context = {
   getImageData: () => ({data:new Uint8Array(450*52*4).fill(24)}),
   clearRect(){}, fillText(){}, putImageData(){}, drawImage(){}, save(){}, restore(){}
 };
-const canvas = {getContext:()=>context};
+const canvas = {getContext:()=>context, style:{}};
+const elements = {canvas, '#speed':{}, '#play':{}, '#reset':{}};
 const player = vm.createContext({
-  document:{querySelector:()=>canvas,createElement:()=>canvas},
-  matchMedia:()=>({matches:false}), performance, requestAnimationFrame(){}, assert
+  document:{querySelector:key=>elements[key],createElement:()=>({getContext:()=>context})},
+  matchMedia:()=>({matches:false,addEventListener(){}}), performance, requestAnimationFrame(){}, assert
 });
 vm.runInContext(html.split('<script>')[1].split('</script>')[0],player);
 vm.runInContext(`
+  assert.deepEqual([canvas.width,canvas.height],[810,1440]);
+  const paint=draw;
+  draw=()=>{};
+  last=0;
+  for(const multiple of [1,2,3,4]){
+    assert.equal(speed,multiple);
+    const before=elapsed, orbit=phase;
+    tick(last+250);
+    assert.equal(elapsed-before,multiple/4);
+    assert.equal(phase-orbit,fps*multiple/4);
+    rate.onclick();
+  }
+  assert.equal(speed,1);
+  play.onclick();rate.onclick();tick(last+250);
+  assert.equal(elapsed,2.5);
+  document.querySelector('#reset').onclick();
+  assert.equal(elapsed,0);assert.equal(speed,2);assert.equal(paused,false);
+  speed=1;draw=paint;
+  desktop.matches=true;fitScene();
+  assert.deepEqual([canvas.width,canvas.height],[1600,1080]);
+  assert.equal(image.data.length,1600*1080*4);
+  desktop.matches=false;fitScene();
+  assert.equal(canvas.style.height,'');
   const visited = new Set();
   for(const b of bands){
     assert(b.start+b.flight+.295 < 4.65);
@@ -51,7 +75,8 @@ vm.runInContext(`
   let index;
   const original=lettering;
   lettering=(...args)=>{index=0;original(...args)};
-  for(const cue of [4.65,7.4,14.44,duration]){
+  for(const wideMode of [false,true])for(const cue of [4.65,7.4,14.44,duration]){
+    wide=wideMode;
     for(const dt of [-.0001,.0001]){
       elapsed=cue+dt;phase=201.5+dt*fps;
       index=xy.length;
@@ -66,4 +91,4 @@ vm.runInContext(`
     }
   }
 `,player);
-console.log('Passed: template, particle coverage, impact timing, paths and eight loop samples.');
+console.log('Passed: 1×–4× playback, pause, replay, layouts, particle coverage, timing, paths and loop continuity.');

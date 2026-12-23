@@ -20,7 +20,7 @@ button{cursor:pointer;color:inherit;font:14px monospace}
 </button>
 <div id="controls" popover="auto" role="group" aria-label="Playback">
   <button id="play">Pause</button>
-  <button id="speed" title="Toggle orbit speed">1×</button>
+  <button id="speed" title="Cycle playback speed from 1× to 4×" aria-live="polite">1×</button>
   <button id="reset" popovertarget="controls" popovertargetaction="hide">Replay</button>
   <button popovertarget="controls" popovertargetaction="hide" aria-label="Hide controls">✕</button>
 </div>
@@ -35,15 +35,25 @@ let elapsed=0,phase=0,speed=1,paused=matchMedia('(prefers-reduced-motion: reduce
 let last=performance.now(),seed=193;
 function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
 const noise=()=>rand()+rand()+rand()-1.5;
-const image=g.createImageData(810,1440), pixels=image.data;
-const clear=new Uint32Array(pixels.buffer);
+const desktop=matchMedia('(min-width: 960px) and (min-aspect-ratio: 6/5) and (pointer: fine)');
+let wide,width,height,image,pixels,clear;
 const glow=document.createElement('canvas');
-glow.width=203; glow.height=360;
 const blur=glow.getContext('2d');
+function fitScene(){
+  wide=desktop.matches;
+  width=canvas.width=wide?1600:810;
+  height=canvas.height=wide?1080:1440;
+  canvas.style.height=wide?'min(100dvh,67.5vw)':'';
+  image=g.createImageData(width,height);
+  pixels=image.data;
+  clear=new Uint32Array(pixels.buffer);
+  glow.width=Math.ceil(width/4);glow.height=height/4;
+  draw();
+}
 function dust(x,y,light,green,blue){
   x=Math.floor(x);y=Math.floor(y);
-  if(x<0||x>=810||y<0||y>=1440)return;
-  const k=(y*810+x)*4;
+  if(x<0||x>=width||y<0||y>=height)return;
+  const k=(y*width+x)*4;
   pixels[k]+=light;pixels[k+1]+=light*green;pixels[k+2]+=light*blue;
 }
 // Sample each glyph once. Its points move independently along a cylinder.
@@ -115,7 +125,7 @@ function satellites(t){
   return [[-219,88,.82,-.24],[211,64,.87,.19],[-338,238,.60,-.12],[328,212,.64,.23]]
     .map(([x,y,size,tilt],id)=>{
       const angle=tilt+.045*sin(t*2+id);
-      return {x:x+12*sin(t+id),y:y+9*cos(t+id),a:size*cos(angle),b:size*sin(angle)};
+      return {x:x*(wide?1.65:1)+12*sin(t+id),y:y+9*cos(t+id),a:size*cos(angle),b:size*sin(angle)};
     });
 }
 function lettering(t,frame,cx,cy,field){
@@ -124,7 +134,7 @@ function lettering(t,frame,cx,cy,field){
     const band=bands[i],p=band.glyph,target=band.petal.target;
     const a=(frame+band.angle+Math.floor(225*gather))%N;
     const [u,z]=cycle[a], scale=.8+.38*z;
-    const radius=band.radius*(1-.25*gather);
+    const radius=band.radius*(wide?1.24:1)*(1-.25*gather);
     const y=band.height*(1-.47*gather)+z*(145-96*gather)-90;
     const pulse=1-ease(Math.abs(t-2.3)/.39);
     const latitude=(i%16-7.5)*.168;
@@ -157,7 +167,7 @@ function lettering(t,frame,cx,cy,field){
         const flow=clamp(travel);
         const free=1-flow,arc=4*flow*free;
         const age=Math.floor(p[k+2]**7*12+.5);
-        const [x0,z0]=cycle[(a+N-age*speed)%N];
+        const [x0,z0]=cycle[(a+N-age)%N];
         const scatter=.45+age*.46+gather*1.25;
         const sx=radius*x0+p[k]*scale*(.38+.62*Math.abs(z0))+p[k+3]*scatter;
         const sy=y+p[k+1]*scale+(z0-z)*62-u*p[k]*.11+p[k+3]*scatter*sin(k+t*6*Math.PI/duration);
@@ -181,7 +191,7 @@ function lettering(t,frame,cx,cy,field){
         green+=free*((band.leaf?2.55:.57)-green);
         blue+=free*((band.leaf?2.22:.73)-blue);
       }
-      dust(cx+x+rewind*(490-cx),cy+y0+rewind*(1150-cy),light,green,blue);
+      dust(cx+x+rewind*(width/2+85-cx),cy+y0+rewind*(startY()-cy),light,green,blue);
     }
   }
 }
@@ -198,7 +208,7 @@ function stream(t){
     const y=row-scroll+top;
     g.globalAlpha=opacity*Math.max(0,1-Math.abs(y-5)/5.5)*.62;
     g.fillStyle=/^\s*(def|for|if|else|return)\b/.test(line)?'#ff909c':'#d3c5be';
-    g.fillText(line,68,932+y*16,655);
+    g.fillText(line,68,(wide?830:932)+y*16,655);
   }
   g.restore();
 }
@@ -206,11 +216,14 @@ function bloomProgress(t,petal,stem,delay){
   // The latest stamen must finish by 4.69 s, including the tip lag.
   return (t-3.13-(stem?0:delay*.29)-(petal||stem?0:.12))/.83;
 }
+function startY(){return wide?810:1150}
 function draw(){
   const t=elapsed%duration,frame=Math.floor(phase)%N;
   const rise=ease(t/3.1),fade=1-ease((t-14.7)/1.65);
   const pull=ease((t-7.8)/4.5),zoom=1-.65*pull;
-  const cx=405+85*(1-rise)+10*sin(t*.61),cy=660+490*(1-rise)-180*pull;
+  const centerY=wide?618:660;
+  const cx=width/2+85*(1-rise)+10*sin(t*.61);
+  const cy=startY()+(centerY-startY())*rise-(wide?110:180)*pull;
   const turn=.44*sin(.57*t)+.2,c=cos(turn),s=sin(turn);
   const field=satellites(t);
   const detail=ease((t-11.32)/1.2)*(1-ease((t-14.5)/1.06));
@@ -263,23 +276,24 @@ function draw(){
   }
   lettering(t,frame,cx,cy,field);
   g.putImageData(image,0,0);
-  blur.drawImage(canvas,0,0,203,360);
+  blur.drawImage(canvas,0,0,glow.width,glow.height);
   g.save();g.globalCompositeOperation='lighter';
-  g.filter='blur(2px)';g.globalAlpha=.85;g.drawImage(glow,0,0,810,1440);
-  g.filter='blur(19px)';g.globalAlpha=.59;g.drawImage(glow,0,0,810,1440);
+  g.filter='blur(2px)';g.globalAlpha=.85;g.drawImage(glow,0,0,width,height);
+  g.filter='blur(19px)';g.globalAlpha=.59;g.drawImage(glow,0,0,width,height);
   g.restore();
   stream(t);
 }
 function tick(now){
-  const dt=Math.max(0,(now-last)/1000);last=now;
-  if(!paused){elapsed+=dt;phase=(phase+dt*fps*speed)%N;draw()}
+  const dt=Math.max(0,(now-last)/1000)*speed;last=now;
+  if(!paused){elapsed+=dt;phase=(phase+dt*fps)%N;draw()}
   requestAnimationFrame(tick);
 }
 function toggle(){paused=!paused;play.textContent=paused?'Play':'Pause'}
 play.onclick=toggle;
-rate.onclick=()=>{speed=3-speed;rate.textContent=speed+'×';draw()};
+rate.onclick=()=>{speed=speed%4+1;rate.textContent=speed+'×'};
 document.querySelector('#reset').onclick=()=>{elapsed=phase=0;if(paused)toggle();draw()};
 if(paused){elapsed=6;play.textContent='Play'}
-draw();requestAnimationFrame(tick);
+desktop.addEventListener('change',fitScene);
+fitScene();last=performance.now();requestAnimationFrame(tick);
 </script>
 </html>
